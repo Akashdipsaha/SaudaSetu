@@ -1,0 +1,6 @@
+# ============================================================
+#  SAUDA DAILY REPORT -- RECIPIENTS
+#  One WhatsApp number per line, digits only, with country code
+#  (e.g. 919830012345). Lines starting with # are ignored.
+#  'send' on WhatsApp delivers the day's PDF to every number here.
+# ============================================================

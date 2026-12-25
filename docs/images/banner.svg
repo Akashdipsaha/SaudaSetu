@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 320" role="img" aria-label="SaudaSetu: from a WhatsApp message to a sauda in SAP">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#21131a"/>
+      <stop offset="1" stop-color="#5c0d20"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="320" rx="20" fill="url(#bg)"/>
+  <g fill="none" stroke-linecap="round">
+    <path d="M720 236h480" stroke="#dcab3f" stroke-width="9"/>
+    <path d="M750 232a210 170 0 0 1 420 0" stroke="#fff" stroke-width="9"/>
+    <path d="M820 228v-101M890 228v-146M960 228v-163M1030 228v-146M1100 228v-101" stroke="#fff" stroke-opacity=".55" stroke-width="5"/>
+  </g>
+  <g font-family="'Segoe UI', system-ui, -apple-system, Roboto, sans-serif" fill="#fff">
+    <text x="72" y="152" font-size="84" font-weight="700">SaudaSetu</text>
+    <text x="76" y="204" font-size="28" fill="#f0dfe3">From a WhatsApp message to a sauda in SAP</text>
+    <text x="762" y="276" font-size="21" fill="#f0dfe3" text-anchor="middle">WhatsApp</text>
+    <text x="1158" y="276" font-size="21" fill="#f0dfe3" text-anchor="middle">SAP</text>
+  </g>
+</svg>

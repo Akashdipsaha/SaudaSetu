@@ -1,0 +1,6 @@
+# ============================================================
+#  SAUDA DAILY REPORT -- @lid RECIPIENTS
+#  One entry per line. Paste the full <digits>@lid exactly as
+#  shown in seen_users.txt. Plain numbers with country code
+#  also work here. Lines starting with # are ignored.
+# ============================================================
