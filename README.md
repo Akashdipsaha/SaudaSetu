@@ -104,6 +104,22 @@ To keep it running all day, run `install_web_autostart.bat` once. SaudaSetu then
 > [!IMPORTANT]
 > With the target system set to **PRD**, every confirmed sauda is real.
 
+### Run it on a server with Docker
+
+To run SaudaSetu on a Windows server with [Docker Desktop](https://www.docker.com/products/docker-desktop/):
+
+1. Copy the [`server`](server) folder to the server.
+2. Put your `.env` and `Sauda_Contacts.xlsx` into `server/my-data`.
+3. Stop SaudaSetu everywhere else. Two running copies would both answer brokers.
+4. Double-click **`CLICK ME on the server.cmd`** and answer its questions.
+
+It starts Docker, builds everything, opens the firewall, sets the panel password and checks that the server can reach SAP and SQL. The panel is then at `https://<server address>:6969`. The certificate is the server's own, so the browser warns the first time.
+
+- Settings, contacts and the WhatsApp login live in a Docker volume and survive restarts and updates.
+- Use **Update** in the panel for new versions. Click the file again only when the `server` folder itself changed.
+- To use another port or address, edit `server/.env` and click the file again.
+- Docker Desktop starts after someone signs in to Windows. Turn on *Start Docker Desktop when you sign in* in its settings.
+
 ### Why the address is free
 
 Browsers always send names ending in `.localhost` to the PC you are sitting at. There is no domain to buy, no DNS to set up and no hosting bill, and nothing is exposed to the internet. Change the name in **Settings → Web panel address**. With port `80` the address is simply `http://saudasetu.localhost`.
@@ -125,11 +141,11 @@ Browsers always send names ending in `.localhost` to the PC you are sitting at. 
 | **Customize** | Colours, theme, text size, menu order, names, logos, your own CSS |
 | **Files** | Edit the app's own code, with error checks and earlier versions |
 | **Logs** | Watch what the app is doing right now |
-| **System** | Restart, get updates from GitHub, set a password, download a backup |
+| **System** | Restart, update from GitHub in one press, set a password, download a backup |
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/new-sauda.jpg" alt="Booking a sauda, with the finished slip"><br><b>New sauda.</b> Nothing reaches SAP until you confirm.</td>
+    <td width="50%"><img src="docs/images/new-sauda.jpg" alt="Booking a sauda, checked and ready to confirm"><br><b>New sauda.</b> Nothing reaches SAP until you confirm.</td>
     <td width="50%"><img src="docs/images/saudas-dark.jpg" alt="The list of saudas in dark mode"><br><b>Saudas,</b> in dark mode.</td>
   </tr>
   <tr>
@@ -183,7 +199,9 @@ The panel is plain HTML, CSS and JavaScript modules. There is no framework, bund
 
 ### Getting updates
 
-Push changes to this repository, then press **System → Updates** on the PC. The new version is downloaded, new packages are installed, and one restart applies it. If your own edits clash with an update, the update is refused and your files stay as they are.
+Push changes to this repository, then press **Update** at the bottom of the menu. That one press downloads the new version, installs new packages, restarts SaudaSetu and reloads the page. The panel checks GitHub every half hour and marks the button **New** when something is waiting.
+
+If you edited a file that the update also changes, SaudaSetu asks first. Your version is kept under **Files → Earlier versions**.
 
 ## The message brokers send
 
@@ -233,7 +251,8 @@ Settings live in a file named `.env` beside the app. Use the **Settings** page r
 ## Security
 
 - The panel **listens only on your own PC** unless you change `WEB_HOST`. It refuses to open to the network until a password is set.
-- Traffic to the panel is plain HTTP. On a network, use it only where you trust everyone, or put it behind an HTTPS proxy.
+- The Docker setup always uses HTTPS and stays locked until a password is set.
+- Without Docker, traffic to the panel is plain HTTP. On a network, use it only where you trust everyone, or put it behind an HTTPS proxy.
 - Anyone who can open the panel can change settings and code. **Set a password** if other people use the PC (**System → Panel password**).
 - Saved passwords are never sent to the browser. The Settings page can replace them, not show them.
 - `.env`, the contacts workbook, the WhatsApp login, logs and working data are listed in `.gitignore`. **Never commit them.**
@@ -250,7 +269,7 @@ Settings live in a file named `.env` beside the app. Use the **Settings** page r
 | A broker gets no answer | **Contacts → Check for problems** |
 | *SAP did not answer* | Look for the sauda in SAP first. Book again only if it is not there |
 | Contacts cannot be saved | Close the workbook in Excel |
-| Forgotten panel password | Delete `data/web_auth.json`, then restart |
+| Forgotten panel password | Delete `data/web_auth.json`, then restart. With Docker, click the setup file again and enter a new one |
 
 ## Project structure
 
@@ -265,6 +284,7 @@ SaudaSetu/
 │   ├── sheets.py              Contacts page: writes the workbook
 │   ├── codefiles.py           Files page: checks and earlier versions
 │   └── static/                HTML, CSS and JavaScript
+├── server/                    Docker setup for a server, with the click-me file
 ├── whatsapp_bot/              The WhatsApp bot (Node.js)
 ├── service.py, sauda_*.py …   Booking, SAP, SQL and reports
 ├── master_launcher.py         Background engine and the desktop window

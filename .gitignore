@@ -47,3 +47,4 @@ whatsapp_bot/polls_options.json
 whatsapp_bot/arrival_sched.txt
 
 .venv/
+server/.setup-done

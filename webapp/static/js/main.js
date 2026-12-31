@@ -1,6 +1,6 @@
 // The frame: sign-in, navigation, live status, theme. Pages live in pages/.
 // To add a page: write pages/<name>.js, then add one line to PAGES.
-import { h, fill, icon, api, button, input, field, fail, toast } from './core.js';
+import { h, fill, icon, api, button, input, field, fail, toast, ask } from './core.js';
 import dashboard from './pages/dashboard.js';
 import { book, saudas, requests } from './pages/saudas.js';
 import { reports, schedule, activity } from './pages/reports.js';
@@ -65,7 +65,7 @@ function mark() {                                  // two banks and the bridge b
   return s;
 }
 
-let leave = null, turn = 0, side, main, nav, banner, waitTag;
+let leave = null, turn = 0, side, main, nav, banner, waitTag, updBtn, updTag;
 export function drawNav() {
   const cur = location.hash.slice(2).split('/')[0];
   waitTag = h('span', { cls: 'tag', hidden: true });
@@ -100,7 +100,7 @@ async function go() {
 let wasDown = false;
 export async function refreshStatus() {
   try {
-    const s = await api('status'); app.status = s; app.listeners.forEach((f) => f(s));
+    const s = await api('status'); app.status = s; updBtn.hidden = s.updates == null; updTag.hidden = !s.updates; updTag.textContent = s.updates ? 'New' : ''; app.listeners.forEach((f) => f(s));
     if (wasDown) { wasDown = false; location.reload(); return; }
     fill(banner,
       s.safe && h('div', { cls: 'note bad banner' }, h('div', { cls: 'grow' }, h('b', null, 'Safe mode. '), 'SaudaSetu could not start. Fix the cause in Settings or Files, then restart.', h('details', null, h('summary', null, 'Show the error'), h('pre', { cls: 'log', style: 'height:auto;max-height:260px' }, s.safe))), restartButton()),
@@ -108,6 +108,20 @@ export async function refreshStatus() {
   } catch (e) {
     if (e.data?.offline) { wasDown = true; fill(banner, h('div', { cls: 'note bad banner' }, h('b', null, 'SaudaSetu is not running. '), 'This page reconnects by itself when it is back.')); }
   }
+}
+export function updateNow() {
+  const run = async (replace) => {
+    let r;
+    try { r = await api('updates', { replace }); } catch (e) {
+      if (!e.data?.clash) throw e;
+      ask('Replace your changes?', `${e.message}. The update puts the GitHub version in their place. Yours stay in Files, under Earlier versions.`, 'Replace and update', () => run(true), { danger: true });
+      return;
+    }
+    if (r.restarting) { wasDown = true; toast('Updated. SaudaSetu is restarting…'); return; }
+    toast(r.note || 'You have the latest version.', !!r.note);
+    refreshStatus();
+  };
+  ask('Update SaudaSetu?', 'This takes the newest version from GitHub and restarts SaudaSetu. It usually takes under a minute. Settings, contacts and the WhatsApp login stay.', 'Update now', () => run(false));
 }
 export function restartButton(cls = 'primary') {
   return button('Restart now', async () => { await api('restart', {}); wasDown = true; toast('Restarting…'); }, { cls, ico: 'refresh', busy: 'Restarting…' });
@@ -125,11 +139,13 @@ function signIn(s) {
 
 async function boot() {
   const s = await api('session');
-  applyUi(s.ui); app.safe = s.safe; app.hasPassword = s.hasPassword;
+  applyUi(s.ui); app.safe = s.safe; app.hasPassword = s.hasPassword; app.server = s.server; app.minPassword = s.minPassword;
   if (!s.signedIn) return signIn(s);
   nav = h('nav', { 'aria-label': 'Pages' });
+  updTag = h('span', { cls: 'tag', hidden: true });
+  updBtn = h('button', { type: 'button', hidden: true, onclick: updateNow }, icon('down'), 'Update', updTag);
   side = h('aside', { cls: 'side' }, h('a', { cls: 'brand', href: '#/' }), nav,
-    s.hasPassword && h('div', { cls: 'foot' }, h('button', { type: 'button', onclick: async () => { await api('logout', {}); location.reload(); } }, icon('out'), 'Sign out')));
+    h('div', { cls: 'foot' }, updBtn, s.hasPassword && h('button', { type: 'button', onclick: async () => { await api('logout', {}); location.reload(); } }, icon('out'), 'Sign out')));
   main = h('div'); banner = h('div');
   fill(root, h('div', { cls: 'shell' }, side, h('main', null, h('button', { type: 'button', cls: 'btn menu', onclick: (e) => { e.stopPropagation(); side.classList.add('open'); } }, icon('menu'), 'Menu'), banner, main)));
   document.addEventListener('click', (e) => { if (!side.contains(e.target)) side.classList.remove('open'); });

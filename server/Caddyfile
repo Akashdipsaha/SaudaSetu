@@ -1,0 +1,17 @@
+# https with a certificate of its own. An address typed with http:// is sent on to https.
+{
+	default_sni {$SAUDASETU_HOST}
+	skip_install_trust
+	auto_https disable_redirects
+	servers :{$SAUDASETU_PORT} {
+		protocols h1 h2
+		listener_wrappers {
+			http_redirect
+			tls
+		}
+	}
+}
+https://{$SAUDASETU_HOST}:{$SAUDASETU_PORT}, https://127.0.0.1:{$SAUDASETU_PORT} {
+	{$SAUDASETU_TLS}
+	reverse_proxy app:8090
+}

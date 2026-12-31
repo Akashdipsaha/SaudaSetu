@@ -1,0 +1,54 @@
+# SaudaSetu on a server. "CLICK ME on the server.cmd" does all of this for you.
+#   docker compose logs -f app     what it is doing
+#   docker compose stop            stop it (the data stays)
+#   docker compose up -d           start it again
+# Never add -v to "down": that deletes the settings, the contacts and the WhatsApp login.
+name: saudasetu
+x-log: &log
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+services:
+  app:
+    build: .
+    image: saudasetu-server
+    hostname: saudasetu
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 45s
+    logging: *log
+    environment:
+      SAUDASETU_SERVER: "1"
+      SAUDASETU_REPO: ${SAUDASETU_REPO:-https://github.com/Akashdipsaha/SaudaSetu.git}
+      SAUDASETU_BRANCH: ${SAUDASETU_BRANCH:-main}
+      TZ: ${SAUDASETU_TZ:-Asia/Kolkata}
+      # inside Docker only. The port people use is SAUDASETU_PORT, below
+      WEB_HOST: 0.0.0.0
+      WEB_PORT: "8090"
+      WEB_DOMAIN: ${SAUDASETU_HOST:-localhost}
+      NODE_EXE: node
+    volumes:
+      - data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8090/api/session"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20m
+
+  web:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    logging: *log
+    environment:
+      SAUDASETU_HOST: ${SAUDASETU_HOST:-localhost}
+      SAUDASETU_PORT: ${SAUDASETU_PORT:-6969}
+      SAUDASETU_TLS: ${SAUDASETU_TLS:-tls internal}
+    ports:
+      - "${SAUDASETU_BIND:-0.0.0.0}:${SAUDASETU_PORT:-6969}:${SAUDASETU_PORT:-6969}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+
+volumes:
+  data:
+  caddy:

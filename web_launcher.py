@@ -12,6 +12,7 @@ the panel in SAFE MODE, where the problem is shown and can be repaired.
 """
 from __future__ import annotations
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -34,6 +35,8 @@ def guard() -> int:
         t0 = time.time()
         cmd = [sys.executable, str(BASE / "web_launcher.py"), "--child", *args]
         child = subprocess.Popen(cmd + (["--safe"] if safe else []), cwd=str(BASE))
+        if os.name != "nt":                    # "docker stop" reaches only this process
+            signal.signal(signal.SIGTERM, lambda *_: child.send_signal(signal.SIGTERM))
         try:
             code = child.wait()
         except KeyboardInterrupt:
@@ -134,7 +137,7 @@ def child() -> None:
     from webapp import server
     host, port, domain = _address()
     lan = host != "127.0.0.1"
-    if lan and not server.password_hash():
+    if lan and not server.SERVER and not server.password_hash():
         print("WEB_HOST opens the panel to the network, but no password is set. "
               "Listening on this PC only.")
         host, lan = "127.0.0.1", False
@@ -151,10 +154,16 @@ def child() -> None:
     print(f"\n  SaudaSetu{' SAFE MODE' if safe else ''} is ready:  {_url()}\n")
     if "--quiet" not in sys.argv and "--no-browser" not in sys.argv:
         threading.Timer(0.8, _open_browser).start()
+    if os.name != "nt":
+        signal.signal(signal.SIGTERM, signal.default_int_handler)
     try:
         srv.run()
     except KeyboardInterrupt:
         pass
+    for _ in range(25):                        # let a running booking finish
+        if not server.booking_now():
+            break
+        time.sleep(1)
     if engine:
         engine._stop.set()
         engine._bot_paused.set()

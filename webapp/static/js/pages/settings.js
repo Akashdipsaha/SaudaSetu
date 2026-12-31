@@ -3,6 +3,7 @@ import { refreshStatus } from '../main.js';
 
 export default async function settings(el, ctx) {
   const d = await api('settings', undefined, { signal: ctx.signal });
+  if (ctx.app.server) d.groups = d.groups.filter((g) => g.id !== 'panel');   // set by Docker
   const changes = {}, removed = new Set(), fields = {};
   const bar = h('div', { cls: 'savebar', hidden: true });
   const count = () => Object.keys(changes).length + removed.size;

@@ -77,14 +77,32 @@ def _secret_key() -> bytes:
     return KEY_FILE.read_text(encoding="ascii").strip().encode()
 
 
+# On a server (Docker) the panel is reachable from elsewhere, always over
+# https, so it stays locked until a password is set and can never lose it.
+SERVER = os.getenv("SAUDASETU_SERVER") == "1"
+MIN_PASSWORD = 10 if SERVER else 8
+
+
 def password_hash() -> str:
     return str(_read_json(AUTH_FILE, {}).get("hash") or "")
+
+
+def set_password(pw: str) -> str:
+    h = generate_password_hash(pw)
+    _write_json(AUTH_FILE, {"hash": h})
+    return h
+
+
+def booking_now() -> bool:
+    """A sauda is on its way to SAP. Leaving now would lose the answer."""
+    s = sys.modules.get("service")
+    return any(lk.locked() for lk in list(getattr(s, "_key_locks", {}).values()))
 
 
 # -------------------------------------------------------------- appearance --
 UI_DEFAULT = {
     "appName": "SaudaSetu", "tagline": "WhatsApp to SAP", "theme": "auto",
-    "accent": "#9b1230", "radius": 12, "density": "comfortable", "fontSize": 15,
+    "accent": "#9b1230", "radius": 18, "density": "comfortable", "fontSize": 15,
     "startPage": "dashboard", "refreshSeconds": 8, "nav": [], "hidden": [],
     "widgets": {"kpis": True, "trend": True, "brokers": True, "health": True, "schedule": True},
     "links": [], "customCss": "",
@@ -131,10 +149,12 @@ def create_app(engine=None, safe_error: str = "", domain: str = "saudasetu.local
     app = Flask(__name__, static_folder=None)
     app.secret_key = _secret_key()
     app.config.update(SESSION_COOKIE_NAME="saudasetu", SESSION_COOKIE_HTTPONLY=True,
-                      SESSION_COOKIE_SAMESITE="Strict", MAX_CONTENT_LENGTH=12 * 1024 * 1024,
+                      SESSION_COOKIE_SAMESITE="Strict", SESSION_COOKIE_SECURE=SERVER, MAX_CONTENT_LENGTH=12 * 1024 * 1024,
                       PERMANENT_SESSION_LIFETIME=timedelta(days=14))
     hosts = {"localhost", "127.0.0.1", domain}
     fails = {"n": 0, "until": 0.0}
+    found = {"n": 0}                         # updates waiting on GitHub
+    git_lock = threading.Lock()
 
     def body() -> dict:
         d = request.get_json(silent=True)
@@ -173,7 +193,9 @@ def create_app(engine=None, safe_error: str = "", domain: str = "saudasetu.local
 
     def signed_in() -> bool:
         h = password_hash()
-        return not h or session.get("v") == hashlib.sha256(h.encode()).hexdigest()[:24]
+        if not h:
+            return not SERVER
+        return session.get("v") == hashlib.sha256(h.encode()).hexdigest()[:24]
 
     # ------------------------------------------------------------ guards --
     @app.before_request
@@ -236,6 +258,7 @@ def create_app(engine=None, safe_error: str = "", domain: str = "saudasetu.local
         ok = signed_in()
         ui = _clean_ui(_read_json(UI_FILE, {}))
         return jsonify(ok=True, signedIn=ok, hasPassword=bool(password_hash()),
+                       server=SERVER, minPassword=MIN_PASSWORD,
                        ui=ui if ok else {k: ui[k] for k in
                                          ("appName", "tagline", "theme", "accent", "radius", "fontSize")},
                        safe=safe_error if ok else "")
@@ -245,6 +268,8 @@ def create_app(engine=None, safe_error: str = "", domain: str = "saudasetu.local
         if time.time() < fails["until"]:
             raise UserError("Too many wrong passwords. Wait 30 seconds, then try again.")
         h = password_hash()
+        if SERVER and not h:
+            raise UserError("No password has been set yet. Finish CLICK ME on the server first.")
         if h and not check_password_hash(h, str(body().get("password") or "")):
             fails["n"] += 1
             if fails["n"] >= 5:
@@ -267,15 +292,14 @@ def create_app(engine=None, safe_error: str = "", domain: str = "saudasetu.local
             raise UserError("The current password is wrong.")
         new = str(b.get("new") or "")
         if not new:
-            if envfile.values(ENV).get("WEB_HOST", "").strip() not in ("", "127.0.0.1"):
+            if SERVER or envfile.values(ENV).get("WEB_HOST", "").strip() not in ("", "127.0.0.1"):
                 raise UserError("The panel is open to your network, so it must keep a password.")
             AUTH_FILE.unlink(missing_ok=True)
             session.clear()
             return jsonify(ok=True)
-        if len(new) < 8:
-            raise UserError("Use at least 8 characters.")
-        nh = generate_password_hash(new)
-        _write_json(AUTH_FILE, {"hash": nh})
+        if len(new) < MIN_PASSWORD:
+            raise UserError(f"Use at least {MIN_PASSWORD} characters.")
+        nh = set_password(new)
         session.permanent = True
         session["v"] = hashlib.sha256(nh.encode()).hexdigest()[:24]
         return jsonify(ok=True)
@@ -284,6 +308,7 @@ def create_app(engine=None, safe_error: str = "", domain: str = "saudasetu.local
     @app.get("/api/status")
     def api_status():
         out = {"ok": True, "safe": safe_error, "restartNeeded": _restart_needed(),
+               "updates": found["n"] if (BASE / ".git").exists() else None,
                "now": datetime.now().isoformat(timespec="seconds")}
         if engine is None:
             return jsonify(out)
@@ -959,21 +984,41 @@ def create_app(engine=None, safe_error: str = "", domain: str = "saudasetu.local
     def api_updates():
         if not (BASE / ".git").exists():
             return jsonify(ok=True, git=False)
-        code, msg = _git("fetch", "--quiet")
+        with git_lock:
+            code, msg = _git("fetch", "--quiet")
         behind = _git("log", "--format=%h%x09%cs%x09%s", "HEAD..@{u}")
+        found["n"] = 0 if behind[0] else len(behind[1].splitlines())
         return jsonify(ok=True, git=True, version=_git("log", "-1", "--format=%h, %cs: %s")[1],
                        error=msg[:300] if code else "",
-                       changed=[x[3:] for x in _git("status", "--porcelain", "-uno")[1].splitlines()],
+                       changed=_git("diff", "--name-only", "HEAD")[1].splitlines(),
                        incoming=[dict(zip(("id", "day", "text"), x.split("\t", 2)))
                                  for x in behind[1].splitlines()] if not behind[0] else [])
 
     @app.post("/api/updates")
     def api_updates_apply():
+        """Take the newest version from GitHub, then restart into it."""
         global _source_changed
-        old = _git("rev-parse", "HEAD")[1]
-        code, msg = _git("pull", "--ff-only", timeout=180)
-        if code:
-            raise UserError("The update was not applied. Your files are unchanged.\n" + msg[:600])
+        if booking_now():
+            raise UserError("A sauda is being sent to SAP right now. Try again in a minute.")
+        with git_lock:
+            old = _git("rev-parse", "HEAD")[1]
+            code, msg = _git("fetch", "--quiet", timeout=120)
+            if code:
+                raise UserError("GitHub could not be reached, so nothing was changed. "
+                                "Try again in a minute.\n" + msg[:300])
+            new = set(_git("diff", "--name-only", "HEAD...@{u}")[1].splitlines())
+            mine = set(_git("diff", "--name-only", "HEAD")[1].splitlines())
+            both = sorted(new & mine)
+            if both and not body().get("replace"):
+                return jsonify(ok=False, clash=both, error="You changed files that the update "
+                               "also changes: " + ", ".join(both[:6])), 409
+            for rel in both:                     # kept under Earlier versions
+                files.backup(BASE / rel)
+                _git("checkout", "HEAD", "--", rel)
+            code, msg = _git("merge", "--ff-only", "@{u}", timeout=120)
+            if code:
+                raise UserError("The update was not applied.\n" + msg[:600])
+            found["n"] = 0
         note = ""
         if "requirements.txt" in _git("diff", "--name-only", old, "HEAD")[1]:
             r = subprocess.run([sys.executable, "-m", "pip", "install", "-r",
@@ -985,7 +1030,14 @@ def create_app(engine=None, safe_error: str = "", domain: str = "saudasetu.local
                 print("[web] pip: " + r.stderr.decode("utf-8", "replace")[-1500:], flush=True)
         if old != _git("rev-parse", "HEAD")[1]:
             _source_changed = True
-        return jsonify(ok=True, note=note, restartNeeded=_restart_needed())
+        restarting, updated = False, old != _git("rev-parse", "HEAD")[1]
+        if updated and _restart_needed() and not note:
+            try:
+                _leave(42)
+                restarting = True
+            except UserError as e:
+                note = "Updated. " + str(e).replace("Try again", "Restart")
+        return jsonify(ok=True, note=note, updated=updated, restarting=restarting)
 
     @app.get("/api/backup.zip")
     def api_backup():
@@ -1001,11 +1053,6 @@ def create_app(engine=None, safe_error: str = "", domain: str = "saudasetu.local
         return send_file(buf, as_attachment=True,
                          download_name=f"SaudaSetu_backup_{datetime.now():%Y-%m-%d_%H%M}.zip")
 
-    def _booking_now() -> bool:
-        """A sauda is on its way to SAP. Leaving now would lose the answer."""
-        s = sys.modules.get("service")
-        return any(lk.locked() for lk in list(getattr(s, "_key_locks", {}).values()))
-
     @app.post("/api/restart")
     def api_restart():
         _leave(42)
@@ -1017,7 +1064,7 @@ def create_app(engine=None, safe_error: str = "", domain: str = "saudasetu.local
         return jsonify(ok=True)
 
     def _leave(code: int):
-        if _booking_now():
+        if booking_now():
             raise UserError("A sauda is being sent to SAP right now. Try again in a minute.")
 
         def go():
@@ -1030,5 +1077,15 @@ def create_app(engine=None, safe_error: str = "", domain: str = "saudasetu.local
                 engine._release_awake()
             os._exit(code)
         threading.Thread(target=go, daemon=True).start()
+
+    def watch_updates():
+        time.sleep(60)
+        while (BASE / ".git").exists():
+            with git_lock:
+                if not _git("fetch", "--quiet")[0]:
+                    code, n = _git("rev-list", "--count", "HEAD..@{u}")
+                    found["n"] = int(n) if not code and n.isdigit() else 0
+            time.sleep(1800)
+    threading.Thread(target=watch_updates, daemon=True, name="updates").start()
 
     return app

@@ -26,14 +26,14 @@ export default async function dashboard(el, ctx) {
   async function load() {
     const d = await api('overview?days=' + days, undefined, { signal: ctx.signal });
     if (!ctx.alive()) return;
-    const kpi = (label, v, sub, lead) => h('div', { cls: 'card kpi' + (lead ? ' lead' : '') }, h('span', { cls: 'muted' }, label), h('b', null, v), h('span', { cls: 'muted small' }, sub));
+    const kpi = (ic, label, v, sub, lead) => h('div', { cls: 'card kpi' + (lead ? ' lead' : '') }, h('span', { cls: 'ic' }, icon(ic)), h('span', { cls: 'muted' }, label), h('b', null, v), h('span', { cls: 'muted small' }, sub));
     const t = d.today;
     fill(data,
       SRC[d.source] && h('div', { cls: 'note warn banner' }, SRC[d.source]),
       w.kpis && h('div', { cls: 'kpis' },
-        kpi('Booked today', `${n(t.qty)} Qtl`, `${n(t.qty / 10)} MT`, true), kpi('Saudas today', n(t.count), `${n(t.lorries)} lorries`),
-        kpi('Average price', t.qty ? `₹${n(Math.round(t.avg))}` : 'None yet', 'Weighted by quantity, today'),
-        kpi('Waiting requests', n(t.waiting), h('a', { href: '#/requests' }, 'See requests'))),
+        kpi('pulse', 'Booked today', `${n(t.qty)} Qtl`, `${n(t.qty / 10)} MT`, true), kpi('list', 'Saudas today', n(t.count), `${n(t.lorries)} lorries`),
+        kpi('report', 'Average price', t.qty ? `₹${n(Math.round(t.avg))}` : 'None yet', 'Weighted by quantity, today'),
+        kpi('inbox', 'Waiting requests', n(t.waiting), h('a', { href: '#/requests' }, 'See requests'))),
       h('div', { cls: 'grid' },
         w.trend && h('section', { cls: 'card ' + (w.brokers ? 'c8' : 'c12') }, h('header', null, h('h2', null, 'Quantity booked per day'), h('span', { cls: 'muted small' }, 'Quintals')), chart(d.days)),
         w.brokers && h('section', { cls: 'card ' + (w.trend ? 'c4' : 'c12') }, h('header', null, h('h2', null, 'Top brokers'), h('span', { cls: 'muted small' }, 'Quintals')),

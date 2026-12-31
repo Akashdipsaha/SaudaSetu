@@ -1,5 +1,5 @@
 import { h, fill, api, query, button, dialog, ask, field, input, head, card, check, pill, empty, when, toast, getFile, n } from '../core.js';
-import { restartButton, refreshStatus } from '../main.js';
+import { restartButton, refreshStatus, updateNow } from '../main.js';
 
 export async function files(el, ctx) {
   const all = (await api('files', undefined, { signal: ctx.signal })).files;
@@ -64,15 +64,15 @@ export async function system(el, ctx) {
   const info = h('dl', { cls: 'facts' });
   ctx.onStatus((s) => fill(info, [['Address', location.origin], ['Running since', when(s.startedAt)], ['SAP system', s.target], ['Copy name', s.instance || 'Live']].filter(([, v]) => v).map(([a, b]) => h('div', null, h('dt', null, a), h('dd', null, b)))));
   const stop = () => ask('Stop SaudaSetu?', 'The bot, scheduled reports and this panel all stop. Start it again with start_web.bat on this PC.', 'Stop SaudaSetu', async () => { await api('shutdown', {}); toast('SaudaSetu is stopping'); }, { danger: true });
-  fill(el, head('System'), h('div', { cls: 'grid' }, h('div', { cls: 'c7 stack' }, card('This app', h('div', { cls: 'stack' }, info, h('div', { cls: 'row' }, restartButton(''), button('Stop SaudaSetu', stop, { cls: 'danger' })))), card('Updates', up)),
-    h('div', { cls: 'c5 stack' }, h('section', { cls: 'card' }, h('header', null, h('h2', null, 'Panel password'), pill(has ? 'On' : 'Off', has ? 'good' : 'warn')), h('div', { cls: 'stack' }, h('p', { cls: 'muted' }, has ? 'Everyone needs it to open the panel.' : 'Anyone using this PC can open the panel. Set a password to stop that.'), has && field('Current password', cur), field('New password', pw, { help: 'At least 8 characters.' }), h('div', { cls: 'row' }, button(has ? 'Change password' : 'Set password', () => { if (!pw.value) { toast('Enter a new password.', true); return null; } return setPw(pw.value); }, { cls: 'primary' }), has && button('Remove password', () => setPw(''), { cls: 'danger' })))),
+  fill(el, head('System'), h('div', { cls: 'grid' }, h('div', { cls: 'c7 stack' }, card('This app', h('div', { cls: 'stack' }, info, h('div', { cls: 'row' }, restartButton(''), !ctx.app.server && button('Stop SaudaSetu', stop, { cls: 'danger' })))), card('Updates', up)),
+    h('div', { cls: 'c5 stack' }, h('section', { cls: 'card' }, h('header', null, h('h2', null, 'Panel password'), pill(has ? 'On' : 'Off', has ? 'good' : 'warn')), h('div', { cls: 'stack' }, h('p', { cls: 'muted' }, has ? 'Everyone needs it to open the panel.' : 'Anyone using this PC can open the panel. Set a password to stop that.'), has && field('Current password', cur), field('New password', pw, { help: `At least ${ctx.app.minPassword} characters.` }), h('div', { cls: 'row' }, button(has ? 'Change password' : 'Set password', () => { if (!pw.value) { toast('Enter a new password.', true); return null; } return setPw(pw.value); }, { cls: 'primary' }), has && !ctx.app.server && button('Remove password', () => setPw(''), { cls: 'danger' })))),
       card('Backup', h('div', { cls: 'stack' }, h('p', { cls: 'muted' }, 'Settings, contacts and working data in one file. It contains your SAP and SQL passwords, so keep it private.'), h('div', null, button('Download backup', () => getFile('backup.zip'), { ico: 'down' })))))));
   const look = async () => {
     const d = await api('updates', undefined, { signal: ctx.signal });
     if (!d.git) return fill(up, h('p', { cls: 'muted' }, 'This folder is not connected to GitHub, so updates cannot be fetched.'));
     fill(up, h('div', { cls: 'stack' }, h('p', { cls: 'wrap' }, h('b', null, 'This version: '), d.version), d.error && h('div', { cls: 'note warn wrap' }, 'GitHub could not be reached. ', d.error),
       d.changed.length > 0 && h('div', { cls: 'note' }, `${n(d.changed.length)} file${d.changed.length === 1 ? ' was' : 's were'} changed on this PC: ${d.changed.slice(0, 6).join(', ')}`),
-      d.incoming.length ? [h('ul', { cls: 'list' }, d.incoming.slice(0, 10).map((c) => h('li', null, h('span', { cls: 'grow wrap' }, c.text), h('span', { cls: 'muted small' }, c.day)))), h('div', null, button('Install update', async () => { const r = await api('updates', {}); toast(r.note || 'Updated. Restart to use it.', !!r.note); refreshStatus(); await look(); }, { cls: 'primary', busy: 'Installing…' }))] : !d.error && h('p', { cls: 'muted' }, 'You have the latest version.'), h('div', null, button('Check again', look, { busy: 'Checking…' }))));
+      d.incoming.length ? [h('ul', { cls: 'list' }, d.incoming.slice(0, 10).map((c) => h('li', null, h('span', { cls: 'grow wrap' }, c.text), h('span', { cls: 'muted small' }, c.day)))), h('div', null, button('Update now', updateNow, { cls: 'primary', ico: 'down' }))] : !d.error && h('p', { cls: 'muted' }, 'You have the latest version.'), h('div', null, button('Check again', look, { busy: 'Checking…' }))));
   };
   try { await look(); } catch (e) { if (e.name !== 'AbortError') fill(up, h('div', { cls: 'note warn' }, e.message)); }
 }
