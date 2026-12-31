@@ -17,6 +17,8 @@ RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
     && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
     && useradd --create-home --uid 1000 app && install -d -o app -g app /data
 COPY --chmod=755 entrypoint.sh /entrypoint.sh
+# a copy made on Windows may have Windows line ends, which sh cannot run
+RUN sed -i 's/\r$//' /entrypoint.sh
 USER app
 WORKDIR /data
 ENV PYTHONUNBUFFERED=1 PATH=/data/venv/bin:$PATH

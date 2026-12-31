@@ -5,3 +5,5 @@
 *.cmd text eol=crlf
 server/Caddyfile text eol=lf
 server/Dockerfile text eol=lf
+server/*.yaml text eol=lf
+server/.env.example text eol=lf
